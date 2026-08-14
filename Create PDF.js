@@ -84,57 +84,35 @@ function sendPDF(email, bcc, spreadsheetId, sheetName, pdfName, emailCel, nombre
     var finalPdfURL = pdfQuoteFile.getUrl();
   }
 
-  var tkProspecto = getTkProspecto();
-  if (tkProspecto && tkProspecto.length > 1) {
-    var fileID = finalQuote.getId();
-    var seInsertoLink = banderas.getRange('Z2').getValue();
-    var sheetSalesUpID = SpreadsheetApp.getActive().getId();
+  // ===== DataCRM: comentario automático con link al PDF =====
+  var dataCrmUserId = banderas.getRange('Y2').getValue();
+  var crmFormula = cotizadorss.getRange('Q3').getFormula();
+  var crmUrlMatch = crmFormula.match(/HYPERLINK\("([^"]+)"/i);
+  var crmUrl = crmUrlMatch ? crmUrlMatch[1] : null;
 
-    if (!seInsertoLink) {
-      sendSeguimientoLinkCotizacionAPI(tkProspecto, sheetSalesUpID);
-    }
+  if (dataCrmUserId && crmUrl) {
+    var recordMatch = crmUrl.match(/[?&]record=(\d+)/);
+    var contactId = recordMatch ? '12x' + recordMatch[1] : null;
 
-    sendSeguimientoLinkPDFAPI(tkProspecto, fileID);
+    if (contactId) {
+      sendComentarioDataCRM(contactId, pdfName + '\nLink del PDF: ' + finalPdfURL, dataCrmUserId);
 
-    var respSeg = ui.alert(
-      'Agregar Seguimiento',
-      '¿Desea agregar seguimiento en Sales Up?',
-      ui.ButtonSet.YES_NO
-    );
-
-    var contenidoSeguimiento = '';
-
-    if (respSeg == ui.Button.YES) {
-      var result = ui.prompt(
-        'Agregue el texto para el seguimiento',
-        ui.ButtonSet.OK_CANCEL
+      var respSeg = ui.alert(
+        'Agregar comentario en DataCRM',
+        '¿Desea agregar un comentario al prospecto?',
+        ui.ButtonSet.YES_NO
       );
 
-      var button = result.getSelectedButton();
-
-      if (button == ui.Button.OK) {
-        contenidoSeguimiento = result.getResponseText();
-
-        var confirma = ui.alert(
-          'Confirmación',
-          'EL TEXTO ES: \r\n' + contenidoSeguimiento,
-          ui.ButtonSet.OK_CANCEL
-        );
-
-        if (confirma == ui.Button.CANCEL) {
-          ui.alert('NO se generó seguimiento');
-          contenidoSeguimiento = '';
+      if (respSeg == ui.Button.YES) {
+        var result = ui.prompt('Texto del comentario', ui.ButtonSet.OK_CANCEL);
+        if (result.getSelectedButton() == ui.Button.OK) {
+          var texto = result.getResponseText();
+          if (texto) sendComentarioDataCRM(contactId, texto, dataCrmUserId);
         }
       }
 
-      if (contenidoSeguimiento !== '') {
-        sendSeguimientoTextoAPI(tkProspecto, contenidoSeguimiento);
-      }
-    } else {
-      ui.alert('NO se generó nuevo seguimiento en Sales Up');
+      banderas.getRange('Z2').setValue(true);
     }
-
-    banderas.getRange('Z2').setValue(true);
   }
 
   //**************** AQUÍ DEBE ENVIAR EL PDF CON LOS DATOS ADJUNTOS
@@ -467,4 +445,24 @@ function formatDate(format) {
   else {
     return Utilities.formatDate(date, 'GMT-6', 'dd/MM/yy');
   }
+}
+
+function sendComentarioDataCRM(relatedTo, commentcontent, assignedUserId) {
+  var url = 'https://desarrollotecnologicoar.com/api25/comentarios';
+  var options = {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({
+      related_to: relatedTo,
+      commentcontent: commentcontent,
+      assigned_user_id: assignedUserId
+    }),
+    muteHttpExceptions: true
+  };
+  var response = UrlFetchApp.fetch(url, options);
+  var result = JSON.parse(response.getContentText());
+  if (!result.success) {
+    console.error('Error comentario DataCRM:', JSON.stringify(result));
+  }
+  return result;
 }
