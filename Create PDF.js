@@ -104,10 +104,66 @@ function sendPDF(email, bcc, spreadsheetId, sheetName, pdfName, emailCel, nombre
       );
 
       if (respSeg == ui.Button.YES) {
-        var result = ui.prompt('Texto del comentario', ui.ButtonSet.OK_CANCEL);
-        if (result.getSelectedButton() == ui.Button.OK) {
-          var texto = result.getResponseText();
-          if (texto) sendComentarioDataCRM(contactId, texto, dataCrmUserId);
+
+        while (true) {
+
+          var result = ui.prompt(
+            'Comentario para DataCRM',
+            'Escribe el comentario para DataCRM (máximo 80 caracteres).',
+            ui.ButtonSet.OK_CANCEL
+          );
+
+          // Cancelar
+          if (result.getSelectedButton() != ui.Button.OK) {
+            break;
+          }
+
+          var texto = result.getResponseText().trim();
+
+          // Validar vacío
+          if (!texto) {
+            ui.alert(
+              'Comentario vacío',
+              'Debes escribir un comentario.',
+              ui.ButtonSet.OK
+            );
+            continue;
+          }
+
+          // Validar longitud
+          if (texto.length > 80) {
+            ui.alert(
+              'Comentario demasiado largo',
+              'Tu comentario tiene ' + texto.length + ' caracteres.\n\n' +
+              'Máximo permitido: 80.\n' +
+              'Debes eliminar ' + (texto.length - 80) + ' caracteres.',
+              ui.ButtonSet.OK
+            );
+            continue;
+          }
+
+          // Vista previa antes de enviar
+          var confirmar = ui.alert(
+            'Confirmar comentario',
+            'Este es el comentario que se enviará:\n\n' +
+            '"' + texto + '"\n\n' +
+            'Caracteres: ' + texto.length + '/80\n\n' +
+            '¿Deseas enviarlo?',
+            ui.ButtonSet.YES_NO
+          );
+
+          // Si dice NO, vuelve a escribirlo
+          if (confirmar != ui.Button.YES) {
+            continue;
+          }
+
+          // Envío definitivo
+          sendComentarioDataCRM(contactId, texto, dataCrmUserId);
+
+          // Se reutiliza para WhatsApp
+          _notaWhatsApp = texto;
+
+          break;
         }
       }
 
