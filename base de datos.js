@@ -204,6 +204,9 @@ function registrarArchivoCotizacion(folio, nombre, urlPdf, driveId) {
 
   Logger.log("Archivo PDF: " + res.getResponseCode());
   Logger.log(res.getContentText());
+
+  // Si hay oportunidad vinculada en Q2, registrar el nuevo PDF como comentario.
+  notificarRevisionEnOportunidad(urlPdf);
 }
 
 //Compartir
