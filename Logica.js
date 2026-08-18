@@ -1690,6 +1690,7 @@ function liberarPedidoOC() {
     if (!flagBoletin) {
       enviarBoletin(false);
       cotizadorss.getRange('A45').setValue('BoletinEnviado');
+      cerrarNegocioEnDataCRM_();
       //link del API
       // https://script.google.com/home/projects/1nesO0OPUerUOZsVXWfMENsYNhFd24vPxZSInkRgZQXGaXG3qTHoTe-8d/edit
       var hojaDeCalculo = SpreadsheetApp.getActive();
@@ -1706,6 +1707,7 @@ function liberarPedidoOC() {
       if (answer == 'YES') {
         enviarBoletin(true);
         cotizadorss.getRange('A45').setValue('BoletinEnviado');
+        cerrarNegocioEnDataCRM_();
         //link del API
         // https://script.google.com/home/projects/1nesO0OPUerUOZsVXWfMENsYNhFd24vPxZSInkRgZQXGaXG3qTHoTe-8d/edit
         var hojaDeCalculo = SpreadsheetApp.getActive();
@@ -1793,6 +1795,7 @@ function liberarPedidoAM() {
       case 'Liberar': enviarBoletin(enviadoPreviamente);
         banderas.getRange('B21').setValue(true);
         cotizadorss.getRange('A45').setValue('BoletinEnviado');
+        cerrarNegocioEnDataCRM_();
         ui.alert('Envío exitoso', 'El boletín fue enviado exitosamente', ui.ButtonSet.OK);
         //link del API
         // https://script.google.com/home/projects/1nesO0OPUerUOZsVXWfMENsYNhFd24vPxZSInkRgZQXGaXG3qTHoTe-8d/edit
@@ -1819,6 +1822,7 @@ function liberarPedidoAM() {
         case 'Liberar': enviarBoletin(enviadoPreviamente);
           banderas.getRange('B21').setValue(true);
           cotizadorss.getRange('A45').setValue('BoletinEnviado');
+          cerrarNegocioEnDataCRM_();
           ui.alert('Envío exitoso', 'El boletín fue enviado exitosamente', ui.ButtonSet.OK);
           //link del API
           // https://script.google.com/home/projects/1nesO0OPUerUOZsVXWfMENsYNhFd24vPxZSInkRgZQXGaXG3qTHoTe-8d/edit

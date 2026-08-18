@@ -181,6 +181,92 @@ function obtenerContactoIdDataCRM_() {
   return recordMatch ? '12x' + recordMatch[1] : '';
 }
 
+/**
+ * Llamado automáticamente al liberar el pedido (boletín enviado).
+ * Caso 1 – Q2 vacío: crea el negocio directamente en status "Closed Won".
+ * Caso 2 – Q2 con URL: actualiza el negocio existente a "Closed Won".
+ * En ambos casos agrega un comentario al negocio.
+ */
+function cerrarNegocioEnDataCRM_() {
+  try {
+    var negocioExistente = obtenerNegocioExistenteDataCRM_();
+    var assignedUserId = String(banderas.getRange('Y2').getValue() || '').trim();
+    var folio    = String(cotizadorss.getRange('A47').getDisplayValue() || '').trim();
+    var cliente  = String(cotizadorss.getRange('D4').getDisplayValue()  || '').trim();
+    var equipo   = String(cotizadorss.getRange('A9').getDisplayValue()  || '').trim();
+    var amount   = Number(cotizadorss.getRange('J36').getValue());
+    var montoStr = cotizadorss.getRange('J36').getDisplayValue();
+
+    if (negocioExistente.id) {
+      // Caso 2: negocio ya existe, solo actualizar el stage
+      actualizarNegocioDataCRM_(negocioExistente.id, { sales_stage: 'Closed Won' });
+      console.log('Negocio ' + negocioExistente.id + ' actualizado a Closed Won');
+    } else {
+      // Caso 1: no existe, crear en Closed Won
+      var contactId = obtenerContactoIdDataCRM_();
+      if (!contactId || !/^19x\d+$/.test(assignedUserId)) {
+        console.log('cerrarNegocioEnDataCRM_: faltan contacto o usuario, se omite la creación');
+        return;
+      }
+      var potentialname = 'Cotización ' + folio + ' - ' + cliente + ' - ' + equipo;
+      var result = enviarNegocioDataCRM_({
+        potentialname: potentialname,
+        contact_id: contactId,
+        assigned_user_id: assignedUserId,
+        amount: amount,
+        closingdate: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'),
+        sales_stage: 'Closed Won',
+        description: 'Creado desde el cotizador de Google Sheets. Folio: ' + folio,
+        cf_1241: cotizadorss.getParent().getUrl()
+      });
+      var negocioId = result.data && result.data.id ? String(result.data.id) : '';
+      var recordId  = negocioId.indexOf('x') >= 0 ? negocioId.split('x')[1] : negocioId;
+      if (recordId) {
+        var negocioUrl = 'https://server8.datacrm.la/datacrm/asiarobotica/index.php?module=Potentials&view=Detail&record=' + recordId;
+        cotizadorss.getRange('Q2').setValue(negocioUrl);
+        negocioExistente = { id: '13x' + recordId, url: negocioUrl };
+        console.log('Negocio creado en Closed Won: ' + negocioUrl);
+      }
+    }
+
+    // Plus: comentario automático al cerrar
+    if (negocioExistente.id && /^19x\d+$/.test(assignedUserId)) {
+      var texto = 'Pedido liberado — Boletín enviado' +
+        '\nFolio: '  + folio  +
+        '\nEquipo: ' + equipo +
+        '\nMonto: '  + montoStr;
+      enviarComentarioDataCRM_({ related_to: negocioExistente.id, commentcontent: texto, assigned_user_id: assignedUserId });
+    }
+  } catch (err) {
+    console.error('cerrarNegocioEnDataCRM_ falló:', err);
+  }
+}
+
+// Actualiza un negocio existente en Data CRM (PUT).
+function actualizarNegocioDataCRM_(negocioId, payload) {
+  var recordId = negocioId.indexOf('x') >= 0 ? negocioId.split('x')[1] : negocioId;
+  var url = 'https://desarrollotecnologicoar.com/api25/negocios/' + recordId;
+  var response = UrlFetchApp.fetch(url, {
+    method: 'put',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  var status = response.getResponseCode();
+  var body   = response.getContentText();
+  var result;
+  try {
+    result = JSON.parse(body);
+  } catch (_err) {
+    throw new Error('La API respondió con formato inválido al actualizar negocio (HTTP ' + status + ').');
+  }
+  if (status < 200 || status >= 300 || !result.success) {
+    var apiError = result.error && (result.error.message || result.error);
+    throw new Error(apiError || ('Error al actualizar negocio en Data CRM (HTTP ' + status + ').'));
+  }
+  return result;
+}
+
 function enviarNegocioDataCRM_(payload) {
   var url = 'https://desarrollotecnologicoar.com/api25/negocios';
   var response = UrlFetchApp.fetch(url, {
