@@ -9,7 +9,7 @@ function onOpen() {
     .addItem('Recargar Precios y Datos del Equipo', 'resetPrecios')
     .addItem('Grabar PDF de Cotización', 'QuotePDF2drive')
     .addItem('Enviar PDF de Cotización', 'QuotePDF2email')
-    .addItem('Crear negocio en Data CRM', 'crearNegocioDataCRM')
+    .addItem('Crear oportunidad en Data CRM', 'crearNegocioDataCRM')
     .addItem('Modificar esquema de pagos', 'showCambioEsquema')
     .addItem('Generar Lista de Envio', 'listar')
     .addSubMenu(ui.createMenu('Parametros')

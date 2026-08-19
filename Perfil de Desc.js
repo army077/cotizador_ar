@@ -51,24 +51,8 @@ function fijarTC(cantidad, texto, numDias) {
 function descuentoEquipo() {
   cotizadorss.getRange('F11').setValue(" ").setNumberFormat('0\%');
   cotizadorss.getRange('K11').setValue(0);
-  //2130 promo hardoce
-  var modeloA9 = cotizadorss.getRange('A9').getValue();
-  var valorB9 = cotizadorss.getRange('B9').getValue();
-  var valorC9 = cotizadorss.getRange('C9').getValue();
 
-  // --- LÓGICA HARDCODED PARA FÓRMULA ESPECIAL ---
   var formulaEspecial = "=IF(M9=FALSE, -IF(L9*1000 - Equipos!AM2 > 0,   L9*1000 - Equipos!AM2, 0), Equipos!AN2) + IF(M4=TRUE,Equipos!AO2, 0)";
-
-  if (modeloA9 == "ShopPro" && valorB9 == 21 && valorC9 == 30) {
-    // Fórmula base para ShopPro
-    formulaEspecial = "=IF(M9=FALSE, -IF(L9*1000 - Equipos!AM2 > 0, L9*1000 - Equipos!AM2, 0), Equipos!AN2) + IF(M4=TRUE, Equipos!AO2, 0) - 400";
-  }
-  else if (modeloA9 == "WorksATC" && valorB9 == 221 && valorC9 == 30) {
-    // Misma fórmula pero sumando otros 400 (Total + 800 si comparamos con la base)
-    // O si te referías a que el resultado final es + 400 igual que la anterior, dejar el 400.
-    // Aquí la pongo con el ajuste de 400 adicionales según tu instrucción:
-    formulaEspecial = "=IF(M9=FALSE, -IF(L9*1000 - Equipos!AM2 > 0, L9*1000 - Equipos!AM2, 0), Equipos!AN2) + IF(M4=TRUE, Equipos!AO2, 0) - 400";
-  }
   cotizadorss.getRange('I11').setFormula(formulaEspecial);
   //
   cotizadorss.getRange('J11').setFormula("=I11*TipoCamb");
