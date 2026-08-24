@@ -28,7 +28,7 @@ function crearNegocioDataCRM() {
     var folio = String(cotizadorss.getRange('A47').getDisplayValue() || '').trim();
     var cliente = String(cotizadorss.getRange('D4').getDisplayValue() || '').trim();
     var equipo = String(cotizadorss.getRange('A9').getDisplayValue() || '').trim();
-    var amount = Number(cotizadorss.getRange('J36').getValue());
+    var amount = Number(cotizadorss.getRange('J23').getValue());
 
     if (!contactId) {
       throw new Error('La cotización no tiene un contacto válido de Data CRM en Cotizador!Q3.');
@@ -40,14 +40,14 @@ function crearNegocioDataCRM() {
       throw new Error('Faltan el folio, el cliente o el equipo en la cotización.');
     }
     if (!isFinite(amount) || amount < 0) {
-      throw new Error('El total de Cotizador!J36 no es válido.');
+      throw new Error('El subtotal de venta de Cotizador!J23 no es válido.');
     }
 
     var potentialname = 'Cotización ' + folio + ' - ' + cliente + ' - ' + equipo;
     var confirmacion = ui.alert(
       'Crear negocio en Data CRM',
       'Negocio: ' + potentialname + '\n' +
-      'Monto: ' + cotizadorss.getRange('J36').getDisplayValue() + '\n' +
+      'Monto antes de IVA y flete: ' + cotizadorss.getRange('J23').getDisplayValue() + '\n' +
       'Estatus: Negociando Cotización\n\n' +
       'Se relacionará con el contacto actual. ¿Deseas crearlo?',
       ui.ButtonSet.YES_NO
@@ -102,7 +102,7 @@ function agregarComentarioSeguimiento_(negocioId, pdfUrl) {
     var folio    = String(cotizadorss.getRange('A47').getDisplayValue() || '').trim();
     var revision = String(cotizadorss.getRange('A49').getDisplayValue() || '').trim();
     var equipo   = String(cotizadorss.getRange('A9').getDisplayValue()  || '').trim();
-    var monto    = cotizadorss.getRange('J36').getDisplayValue();
+    var monto    = cotizadorss.getRange('J23').getDisplayValue();
 
     if (!/^19x\d+$/.test(assignedUserId)) {
       throw new Error('No se encontró el usuario asignado de Data CRM en Banderas!Y2.');
@@ -133,7 +133,7 @@ function notificarRevisionEnOportunidad(pdfUrl) {
     var folio    = String(cotizadorss.getRange('A47').getDisplayValue() || '').trim();
     var revision = String(cotizadorss.getRange('A49').getDisplayValue() || '').trim();
     var equipo   = String(cotizadorss.getRange('A9').getDisplayValue()  || '').trim();
-    var monto    = cotizadorss.getRange('J36').getDisplayValue();
+    var monto    = cotizadorss.getRange('J23').getDisplayValue();
 
     if (!/^19x\d+$/.test(assignedUserId)) return;
 
@@ -194,8 +194,8 @@ function cerrarNegocioEnDataCRM_() {
     var folio    = String(cotizadorss.getRange('A47').getDisplayValue() || '').trim();
     var cliente  = String(cotizadorss.getRange('D4').getDisplayValue()  || '').trim();
     var equipo   = String(cotizadorss.getRange('A9').getDisplayValue()  || '').trim();
-    var amount   = Number(cotizadorss.getRange('J36').getValue());
-    var montoStr = cotizadorss.getRange('J36').getDisplayValue();
+    var amount   = Number(cotizadorss.getRange('J23').getValue());
+    var montoStr = cotizadorss.getRange('J23').getDisplayValue();
 
     if (negocioExistente.id) {
       // Caso 2: negocio ya existe, solo actualizar el stage
