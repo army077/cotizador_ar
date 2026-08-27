@@ -11,7 +11,6 @@ function onOpen() {
     .addItem('Enviar PDF de Cotización', 'QuotePDF2email')
     .addItem('Crear oportunidad en Data CRM', 'crearNegocioDataCRM')
     .addItem('Modificar esquema de pagos', 'showCambioEsquema')
-    .addItem('Generar Lista de Envio', 'listar')
     .addSubMenu(ui.createMenu('Parametros')
       .addItem("Modificar tiempo Entrega", 'cambiarTE')
       .addItem('Congelar TC', 'CongelaTC')
@@ -320,100 +319,6 @@ function createAlAbrirTrigger() {
     .forSpreadsheet(ss)
     .onOpen()
     .create();
-}
-
-function listar() {
-  var ss = SpreadsheetApp.openById('11H1cA1tXwFCLok0vqJEv_e0SjdHZYaigbV3hpkNDyAo');
-  var hojaBusqueda = ss.getSheetByName('Busqueda');
-  SpreadsheetApp.getActive().getSheetByName('Lista Entrega').showSheet();
-  var modelo = cotizadorss.getRange('A9').getValue();
-  var accs = cotizadorss.getRange('A14:A18').getValues();
-  var arrayAccs = accs.map(function (fila) { return fila[0] });
-  hojaBusqueda.getRange('B2').setValue(modelo);
-  var noFilas = hojaBusqueda.getRange('B4').getValue();
-  if (noFilas > 0) {
-    var piezasStandar = hojaBusqueda.getRange(3, 4, noFilas, 4).getValues();
-    var arrayNoParte = piezasStandar.map(function (fila) { return fila[0] });
-    var arrayCantidad = piezasStandar.map(function (fila) { return fila[1] });
-    var arrayTipo = piezasStandar.map(function (fila) { return fila[2] });
-    var arrayDesc = piezasStandar.map(function (fila) { return fila[3] });
-    var arrayNoParteAccs = [];
-    var arrayCantidadAccs = [];
-    var arrayTipoAccs = [];
-    var arrayDescAccs = [];
-    for (let i = 0; i < arrayAccs.length; i++) {
-      if (arrayAccs[i] !== "") {
-        hojaBusqueda.getRange('L2').setValue(modelo);
-        hojaBusqueda.getRange('L3').setValue(arrayAccs[i]);
-        var noFilasAccs = hojaBusqueda.getRange('L5').getValue();
-        if (noFilasAccs > 0) {
-          var piezasStandarAccs = hojaBusqueda.getRange(3, 14, noFilasAccs, 4).getValues();
-          var noParteAccs = piezasStandarAccs.map(function (fila) { return fila[0] });
-          var cantidadAccs = piezasStandarAccs.map(function (fila) { return fila[1] });
-          var tipoAccs = piezasStandarAccs.map(function (fila) { return fila[2] });
-          var descAccs = piezasStandarAccs.map(function (fila) { return fila[3] });
-          arrayNoParteAccs = arrayNoParteAccs.concat(noParteAccs);
-          arrayCantidadAccs = arrayCantidadAccs.concat(cantidadAccs);
-          arrayTipoAccs = arrayTipoAccs.concat(tipoAccs);
-          arrayDescAccs = arrayDescAccs.concat(descAccs);
-        }
-      }
-    }
-    console.log(arrayNoParte, arrayCantidad, arrayTipo, arrayDesc, arrayNoParteAccs, arrayCantidadAccs, arrayTipoAccs, arrayDescAccs);
-    arrayNoParte = arrayNoParte.concat(arrayNoParteAccs);
-    arrayCantidad = arrayCantidad.concat(arrayCantidadAccs);
-    arrayTipo = arrayTipo.concat(arrayTipoAccs);
-    arrayDesc = arrayDesc.concat(arrayDescAccs);
-    agregarFilas(arrayNoParte.length, arrayNoParte, arrayCantidad, arrayTipo, arrayDesc);
-  }
-
-}
-
-function agregarFilas(largoDatos = 7, noParte = [], cant = [], tipo = [], desc = []) {
-  var posicionInicial = 27;
-  for (let i = 0; i < largoDatos; i++) {
-    if (i === 0) {
-      var hoja = SpreadsheetApp.getActive().getSheetByName('Lista Entrega');
-      hoja.getRange(`B${posicionInicial}:E${posicionInicial}`).setValues([[noParte[i], cant[i], tipo[i], desc[i]]])
-    } else if (i > 0) {
-      agregarFila(parseInt(posicionInicial + +i), noParte[i], cant[i], tipo[i], desc[i]);
-    }
-  }
-}
-
-function agregarFila(posicion, noParte, cant, tipo, desc) {
-  var hoja = SpreadsheetApp.getActive().getSheetByName('Lista Entrega');
-  hoja.insertRowAfter(posicion);
-
-  console.log(noParte, cant, tipo, desc);
-
-  var range = hoja.getRange(posicion, 2, 1, 6);
-  range.clear();
-  hoja.getRange(`E${posicion}:G${posicion}`).mergeAcross();
-  hoja.getRange(`B${posicion}:E${posicion}`).setValues([[noParte, cant, tipo, desc]]);
-  range.setBorder(true, true, true, true, true, true);
-
-  var range = hoja.getRange(posicion, 9, 1, 2);
-  range.clear();
-  range.setBorder(true, true, true, true, true, true);
-
-  var enforceCheckbox = SpreadsheetApp.newDataValidation();
-  enforceCheckbox.requireCheckbox();
-  enforceCheckbox.setAllowInvalid(false);
-  enforceCheckbox.build();
-  range.setDataValidation(enforceCheckbox);
-
-  var range = hoja.getRange(posicion, 12, 1, 2);
-  range.clear();
-  range.setBorder(true, true, true, true, true, true);
-
-
-  var enforceCheckbox = SpreadsheetApp.newDataValidation();
-  enforceCheckbox.requireCheckbox();
-  enforceCheckbox.setAllowInvalid(false);
-  enforceCheckbox.build();
-  range.setDataValidation(enforceCheckbox);
-
 }
 
 function alAbrir() {
@@ -770,31 +675,6 @@ Anticipo de equipo`);
       if (cotizadorss.getRange('M5').getValue() == true && aplicaFin == false) {
         ui.alert('Este producto NO cuenta con la opción de financiamiento directo', ui.ButtonSet.OK);
         cotizadorss.getRange('M5').setValue(false);
-      }
-    }
-
-    //ESCONDER O MOSTRAR HOJA DE ARRENDAMIENTO AL SELECCIONAR LA CASILLA CORRESPONDIENTE (CELDA M5)
-    if (cellA1Not == "L4") {
-      if (cotizadorss.getRange('L4').getValue() == true) {
-        arrendamientoss.showSheet();
-        ui.alert('Tabla de Arrendamiento Habilitada', ui.ButtonSet.OK);
-
-        /** var montoEq = cotizadorss.getRange('I23').getValue();
-        var descEq = cotizadorss.getRange('I11').getValue();
-        var descEq2 = cotizadorss.getRange('I21').getValue();
-        var sumaEq = montoEq + descEq + descEq2;
-        console.log(sumaEq);
-        if (sumaEq < 30000) {
-          ui.alert('Alerta, monto menor a $30,000 USD, arrendamiento no permitido', ui.ButtonSet.OK);
-          cotizadorss.getRange('L4').setValue(false);
-          return
-        } else {
-          arrendamientoss.showSheet();
-          ui.alert('Tabla de Arrendamiento Habilitada', ui.ButtonSet.OK);
-        } */
-      }
-      if (cotizadorss.getRange('L4').getValue() == false) {
-        arrendamientoss.hideSheet();
       }
     }
 

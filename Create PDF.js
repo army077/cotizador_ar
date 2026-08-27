@@ -306,56 +306,6 @@ function convertSpreadsheetToPdf(email, bcc, spreadsheetId, sheetName, pdfName, 
   return tempFile.getId();
 }
 
-function convertListaEntregaToPdf() {
-  var spreadsheet = SpreadsheetApp.getActive();
-  var spreadsheetId = spreadsheet.getId()
-
-  var pdfName = "Lista de Entrega del Pedido " + spreadsheet.getName();
-  var parents = DriveApp.getFileById(spreadsheetId).getParents();
-  var folder = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
-
-  var sheetId = spreadsheet.getSheetByName('Lista Entrega').getSheetId();
-
-  SpreadsheetApp.flush();
-
-  var url = spreadsheet.getUrl();
-  var exportUrl = url.replace(/\/edit.*$/, '')
-    + '/export?exportFormat=pdf&format=pdf'
-    + '&size=LETTER'
-    + '&portrait=true'
-    + '&fitw=true'
-    + '&scale=4'
-    + '&top_margin=0.5'
-    + '&bottom_margin=0.5'
-    + '&left_margin=0.5'
-    + '&right_margin=0.5'
-    + '&horizontal_alignment=CENTER'
-    + '&vertical_alignment=TOP'
-    + '&sheetnames=false'
-    + '&printtitle=false'
-    + '&pagenum=false'
-    + '&gridlines=false'
-    + '&fzr=FALSE'
-    + '&printnotes=false'
-    + '&gid=' + sheetId
-
-
-  console.log(exportUrl);
-  var options = {
-    headers: {
-      'Authorization': 'Bearer ' + ScriptApp.getOAuthToken()
-    }
-  }
-  var response = UrlFetchApp.fetch(exportUrl, options);
-  //To Trash borra archivos - no se requiere en este momento ya que se van agregando las revisiones
-  //toTrash(pdfName);
-  var blob = response.getBlob().setName(pdfName);
-  var tempFile = folder.createFile(blob);
-  console.log(tempFile.getId());
-  //Regresa el ID del archivo PDF recien creado
-  return tempFile.getId();
-}
-
 function test() {
 
   var TEST_EMAIL = 'esteban@asiarobotica.com'

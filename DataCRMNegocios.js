@@ -11,6 +11,9 @@ function crearNegocioDataCRM() {
     // Verificar si ya existe un negocio vinculado a esta cotización
     var negocioExistente = obtenerNegocioExistenteDataCRM_();
     if (negocioExistente.url) {
+      if (obtenerFilasCompartidasDataCRM_().length) {
+        sincronizarNegociosCompartidosDataCRM_();
+      }
       var opcion = ui.alert(
         'Oportunidad ya existente',
         'Esta cotización ya tiene una oportunidad en Data CRM:\n' + negocioExistente.url +
@@ -75,6 +78,10 @@ function crearNegocioDataCRM() {
     // Guardar el link del negocio en Q2 para detectar duplicados en futuras revisiones
     if (negocioUrl) {
       cotizadorss.getRange('Q2').setValue(negocioUrl);
+    }
+
+    if (obtenerFilasCompartidasDataCRM_().length) {
+      sincronizarNegociosCompartidosDataCRM_();
     }
 
     var mensaje = 'El negocio se creó correctamente y quedó relacionado con el contacto.';
@@ -145,10 +152,25 @@ function notificarRevisionEnOportunidad(pdfUrl) {
     if (pdfUrl) texto += '\nPDF: ' + pdfUrl;
 
     enviarComentarioDataCRM_({ related_to: negocio.id, commentcontent: texto, assigned_user_id: assignedUserId });
+    notificarComentariosNegociosCompartidosDataCRM_(texto);
     console.log('Comentario de revisión agregado a oportunidad ' + negocio.id);
   } catch (err) {
     console.error('notificarRevisionEnOportunidad falló:', err);
   }
+}
+
+function notificarComentariosNegociosCompartidosDataCRM_(texto) {
+  obtenerFilasCompartidasDataCRM_().forEach(function (row) {
+    var negocioId = obtenerNegocioIdDesdeUrlDataCRM_(row.url);
+    if (!negocioId) return;
+    var usuario = obtenerUsuarioDataCRMPorCorreo_(row.correo);
+    if (!usuario) return;
+    enviarComentarioDataCRM_({
+      related_to: negocioId,
+      commentcontent: texto,
+      assigned_user_id: String(usuario.id)
+    });
+  });
 }
 
 function enviarComentarioDataCRM_(payload) {
@@ -179,6 +201,164 @@ function obtenerContactoIdDataCRM_() {
   var text = range.getFormula() || range.getDisplayValue();
   var recordMatch = String(text).match(/[?&]record=(\d+)/i);
   return recordMatch ? '12x' + recordMatch[1] : '';
+}
+
+function obtenerUsuarioDataCRMPorCorreo_(correo) {
+  var email = String(correo || '').trim().toLowerCase();
+  if (!email) return null;
+
+  var response = UrlFetchApp.fetch('https://desarrollotecnologicoar.com/api19/vendedores-folios/buscar?correo=' + encodeURIComponent(email), {
+    method: 'get',
+    muteHttpExceptions: true
+  });
+  var status = response.getResponseCode();
+  var body = response.getContentText();
+  var result;
+  try {
+    result = JSON.parse(body);
+  } catch (_err) {
+    throw new Error('La API de usuarios respondió con un formato inválido (HTTP ' + status + ').');
+  }
+  if (status < 200 || status >= 300) {
+    throw new Error('No se pudo consultar el vendedor en api19 (HTTP ' + status + ').');
+  }
+
+  var usuario = result;
+  return usuario && /^19x\d+$/.test(String(usuario.datacrm_id))
+    ? { id: String(usuario.datacrm_id), vendedor_codigo: usuario.vendedor_codigo, vendedor_email: usuario.vendedor_email }
+    : null;
+}
+
+function obtenerFilasCompartidasDataCRM_() {
+  var values = compartirss.getRange('A2:H4').getValues();
+  return values.map(function (row, index) {
+    var porcentaje = Number(row[2]);
+    if (porcentaje > 1) porcentaje /= 100;
+    return {
+      rowIndex: index + 2,
+      porcentaje: porcentaje,
+      idSql: String(row[3] || '').trim(),
+      status: String(row[4] || '').trim(),
+      codigo: String(row[5] || '').trim(),
+      correo: String(row[6] || '').trim(),
+      url: String(row[7] || '').trim()
+    };
+  }).filter(function (row) {
+    return row.correo && row.porcentaje > 0;
+  });
+}
+
+function obtenerNegocioIdDesdeUrlDataCRM_(url) {
+  var match = String(url || '').match(/[?&]record=(\d+)/i);
+  return match ? '13x' + match[1] : '';
+}
+
+function cancelarNegocioDataCRM_(negocioId) {
+  if (!negocioId) return;
+  actualizarNegocioDataCRM_(negocioId, { sales_stage: 'Closed Lost' });
+}
+
+function actualizarColaboradoresContactoDataCRM_(contactId, idsColaboradores) {
+  if (!contactId) return;
+  var ids = idsColaboradores.filter(function (id, index, array) {
+    return /^19x\d+$/.test(id) && array.indexOf(id) === index;
+  });
+  var response = UrlFetchApp.fetch('https://desarrollotecnologicoar.com/api25/contactos/' + contactId, {
+    method: 'put',
+    contentType: 'application/json',
+    payload: JSON.stringify({ collaborators: ids.join(',') }),
+    muteHttpExceptions: true
+  });
+  var status = response.getResponseCode();
+  var body = response.getContentText();
+  var result;
+  try {
+    result = JSON.parse(body);
+  } catch (_err) {
+    throw new Error('La API de contactos respondió con un formato inválido (HTTP ' + status + ').');
+  }
+  if (status < 200 || status >= 300 || !result.success) {
+    var apiError = result.error && (result.error.message || result.error);
+    throw new Error(apiError || ('Error al actualizar colaboradores del contacto (HTTP ' + status + ').'));
+  }
+}
+
+function sincronizarNegociosCompartidosDataCRM_(salesStage) {
+  var contactId = obtenerContactoIdDataCRM_();
+  var principalId = String(banderas.getRange('Y2').getValue() || '').trim();
+  var baseAmount = Number(cotizadorss.getRange('J23').getValue());
+  var folio = String(cotizadorss.getRange('A47').getDisplayValue() || '').trim();
+  var cliente = String(cotizadorss.getRange('D4').getDisplayValue() || '').trim();
+  var equipo = String(cotizadorss.getRange('A9').getDisplayValue() || '').trim();
+  var rows = obtenerFilasCompartidasDataCRM_();
+  var etapa = salesStage || (cotizadorss.getRange('A45').getValue() === 'BoletinEnviado' || banderas.getRange('B21').getValue()
+    ? 'Closed Won'
+    : 'Negociando Cotización');
+
+  if (!contactId || !/^19x\d+$/.test(principalId)) {
+    throw new Error('Faltan el contacto o el usuario principal de Data CRM.');
+  }
+  if (!isFinite(baseAmount) || baseAmount < 0) {
+    throw new Error('El subtotal de venta de Cotizador!J23 no es válido.');
+  }
+
+  var usuarios = rows.map(function (row) {
+    var usuario = obtenerUsuarioDataCRMPorCorreo_(row.correo);
+    if (!usuario) throw new Error('No se encontró en Data CRM un vendedor con el correo ' + row.correo + '.');
+    row.usuario = usuario;
+    return usuario;
+  });
+  var sumaCompartida = rows.reduce(function (sum, row) { return sum + row.porcentaje; }, 0);
+  if (sumaCompartida > 1) throw new Error('La suma de porcentajes compartidos no puede exceder 100%.');
+
+  actualizarColaboradoresContactoDataCRM_(contactId, usuarios.map(function (usuario) {
+    return String(usuario.id);
+  }));
+
+  var negocioPrincipal = obtenerNegocioExistenteDataCRM_();
+  var montoPrincipal = baseAmount * (1 - sumaCompartida);
+  if (negocioPrincipal.id && montoPrincipal > 0) {
+    actualizarNegocioDataCRM_(negocioPrincipal.id, {
+      amount: montoPrincipal,
+      sales_stage: etapa
+    });
+  } else if (negocioPrincipal.id) {
+    cancelarNegocioDataCRM_(negocioPrincipal.id);
+  }
+
+  rows.forEach(function (row) {
+    var negocioId = obtenerNegocioIdDesdeUrlDataCRM_(row.url);
+    var payload = {
+      amount: baseAmount * row.porcentaje,
+      assigned_user_id: String(row.usuario.id),
+      sales_stage: etapa
+    };
+    if (negocioId) {
+      actualizarNegocioDataCRM_(negocioId, payload);
+    } else {
+      var result = enviarNegocioDataCRM_({
+        potentialname: 'Cotización ' + folio + ' - ' + cliente + ' - ' + equipo + ' - ' + row.codigo,
+        contact_id: contactId,
+        assigned_user_id: String(row.usuario.id),
+        amount: payload.amount,
+        closingdate: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'),
+        sales_stage: payload.sales_stage,
+        description: 'Venta compartida desde el cotizador. Folio: ' + folio,
+        cf_1241: cotizadorss.getParent().getUrl()
+      });
+      var createdId = result.data && result.data.id ? String(result.data.id) : '';
+      var recordId = createdId.indexOf('x') >= 0 ? createdId.split('x')[1] : createdId;
+      if (!recordId) throw new Error('Data CRM no devolvió el ID del negocio compartido.');
+      row.url = 'https://server8.datacrm.la/datacrm/asiarobotica/index.php?module=Potentials&view=Detail&record=' + recordId;
+      compartirss.getRange(row.rowIndex, 8).setValue(row.url);
+    }
+  });
+}
+
+function cancelarNegocioCompartidoPorFilaDataCRM_(rowIndex) {
+  var url = compartirss.getRange(rowIndex, 8).getValue();
+  var negocioId = obtenerNegocioIdDesdeUrlDataCRM_(url);
+  if (negocioId) cancelarNegocioDataCRM_(negocioId);
 }
 
 /**
@@ -236,6 +416,10 @@ function cerrarNegocioEnDataCRM_() {
         '\nEquipo: ' + equipo +
         '\nMonto: '  + montoStr;
       enviarComentarioDataCRM_({ related_to: negocioExistente.id, commentcontent: texto, assigned_user_id: assignedUserId });
+      if (obtenerFilasCompartidasDataCRM_().length) {
+        sincronizarNegociosCompartidosDataCRM_('Closed Won');
+        notificarComentariosNegociosCompartidosDataCRM_(texto);
+      }
     }
   } catch (err) {
     console.error('cerrarNegocioEnDataCRM_ falló:', err);

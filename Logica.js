@@ -19,7 +19,6 @@ var comisioness = ss.getSheetByName('Calculo comisiones');
 var asesorComss = ss.getSheetByName('AsesorCom');
 var tcss = ss.getSheetByName('TC USD/MXN');
 var pagaress = ss.getSheetByName('Pagare');
-var arrendamientoss = ss.getSheetByName('Arrendamiento Corey');
 var revision = ss.getSheetByName('Revisión');
 
 var precioss = ss.getSheetByName('Precios');
@@ -505,18 +504,12 @@ function logoCorrecto() {
     cotizadorss.hideRows(1);
     financiass.showRows(2);
     financiass.hideRows(1);
-
-    SpreadsheetApp.getActive().getSheetByName('Lista Entrega').showRows(2);
-    SpreadsheetApp.getActive().getSheetByName('Lista Entrega').hideRows(1);
   }
   else {
     cotizadorss.showRows(1);
     cotizadorss.hideRows(2);
     financiass.showRows(1);
     financiass.hideRows(2);
-
-    SpreadsheetApp.getActive().getSheetByName('Lista Entrega').showRows(1);
-    SpreadsheetApp.getActive().getSheetByName('Lista Entrega').hideRows(2);
   }
 }
 
@@ -658,21 +651,14 @@ function showPedido() {
     ui.alert('Alerta', 'La hoja de pedido ya está activa, debido a cambios que hizo en la cotización, al Publicar el PDF se creará una nueva revisión de la cotización', ui.ButtonSet.OK);
     return;
   }
-  var hojaLista = SpreadsheetApp.getActive().getSheetByName('Lista Entrega');
   //Muestra el logo correcto
   if (banderas.getRange('B2').getValue() == true) {
     pedidoss.hideRows(1);
     pedidoss.showRows(2);
-
-    hojaLista.hideRows(1);
-    hojaLista.showRows(2);
   }
   else {
     pedidoss.hideRows(2);
     pedidoss.showRows(1);
-
-    hojaLista.hideRows(2);
-    hojaLista.showRows(1);
   }
 
   if (cotizadorss.getRange('L7').getValue() == 1) {
@@ -736,9 +722,6 @@ function showPedido() {
   } else {
     pedidoss.getRange('J33').setValue('ESCONDER');
   }
-
-  //Se crea la lista de entrega (lonchera)
-  listar();
 
 }
 
@@ -804,7 +787,6 @@ function Quote2PDF(action, status, boleto = false) {
   Logger.log("Action: " + action);
   Logger.log("Status: " + status);
   var financiamiento = cotizadorss.getRange('M5').getValue(); //Valida si aplica financiamiento en la propuesta
-  var arrendamiento = cotizadorss.getRange('L4').getValue(); //Valida si aplica arrendamiento en la propuesta
   var modificoPedido = banderas.getRange('B13').getValue();
 
   //Prepara la vista para crear el PDF de la cotización
@@ -816,21 +798,12 @@ function Quote2PDF(action, status, boleto = false) {
   //Esconder hojas dependiendo del status
 
   if (financiamiento == true && ((status == 'Nueva' || status == 'Modificada') || status == 'reCotizar')) {
-    if (arrendamiento) {
-      var wantedSheets = ['Cotizador', 'Financiamiento', 'Arrendamiento Corey'];
-    } else {
-      var wantedSheets = ['Cotizador', 'Financiamiento'];
-    }
-
+    var wantedSheets = ['Cotizador', 'Financiamiento'];
     var arr = hideSheets(wantedSheets);
   }
 
   if (financiamiento == false && ((status == 'Nueva' || status == 'Modificada') || status == 'reCotizar')) {
-    if (arrendamiento) {
-      var wantedSheets = ['Cotizador', 'Arrendamiento Corey'];
-    } else {
-      var wantedSheets = ['Cotizador'];
-    }
+    var wantedSheets = ['Cotizador'];
     var arr = hideSheets(wantedSheets);
   }
 
@@ -1320,8 +1293,10 @@ function Compartir() {
   const ui = SpreadsheetApp.getUi();
   const sh = compartirss;
 
+  sh.getRange('H1').setValue('url_negocio_datacrm');
+
   const folio = cotizadorss.getRange('A47').getValue(); // AJUSTA: dónde tengas el folio
-  const data = sh.getRange('A2:G4').getValues(); // incluye F y G
+  const data = sh.getRange('A2:H4').getValues(); // incluye F, G y H
   const total = sh.getRange('C5').getValue();   // 100%
 
   Logger.log("Total: " + total);
@@ -1358,6 +1333,7 @@ function Compartir() {
     const status = row[4]; // E
     const codigo = row[5]; // F → vendedor_codigo
     const correo = row[6]; // G → vendedor_email
+    const negocioUrl = row[7]; // H → URL del negocio Data CRM
     const rowIndex = idx + 2;
 
     if (!status || status === 'sin_cambios') return;
@@ -1377,6 +1353,8 @@ function Compartir() {
         break;
 
       case 'cambio_persona':
+        cancelarNegocioCompartidoPorFilaDataCRM_(rowIndex);
+        sh.getRange(rowIndex, 8).setValue(''); // la nueva persona tendrá un negocio nuevo
         eliminarVentaCompartidaAPI(folio, codigo);
         const resp1 = enviarVentaCompartidaAPI(
           folio,
@@ -1397,8 +1375,9 @@ function Compartir() {
         break;
 
       case 'eliminar': {
+        cancelarNegocioCompartidoPorFilaDataCRM_(rowIndex);
         eliminarVentaCompartidaPorIdAPI(idSql);
-        sh.getRange(rowIndex, 4).setValue(''); // limpiar id_sql
+        sh.getRange(rowIndex, 4).setValue(''); // limpiar id_sql; conservar URL como historial
         break;
       }
     }
@@ -1406,6 +1385,8 @@ function Compartir() {
     // Reset status
     sh.getRange(rowIndex, 5).setValue('sin_cambios');
   });
+
+  sincronizarNegociosCompartidosDataCRM_();
 
   ui.alert('Venta compartida correctamente');
 }
