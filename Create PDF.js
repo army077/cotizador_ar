@@ -349,6 +349,8 @@ function getCustomedDoc(doc, file, bladeFlag) {
     celVendedor = '333 783 6900';
   } else if (correoVendedor == 'anibal.adame@asiarobotica.com' || correoVendedor == 'anibal.adame@asiarobotica.com') {
     nombreVendedor = 'Anibal Adame Lopez';
+  } else if (correoVendedor == 'danielsg@asiarobotica.com') {
+    nombreVendedor = 'Daniel Sanchez';
   } else if (correoVendedor == 'blanca.escoto@asiarobotica.com' || correoVendedor == 'blanca.escoto@bladecsi.com') {
     nombreVendedor = 'Blanca Escoto Romo';
     celVendedor = '33 3783 7100';
