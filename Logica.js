@@ -1142,6 +1142,10 @@ function Quote2PDF(action, status, boleto = false) {
       iva: cotizadorss.getRange('J24').getValue(),
       total: cotizadorss.getRange('J36').getValue(),
       monto_nd_mxn: Number(cotizadorss.getRange('M7').getValue()) || null,
+      // Venta real para métricos de gerencia: equipo + accesorios - descuentos (sin flete, sin IVA)
+      subtotal_venta: Number(cotizadorss.getRange('J23').getValue()) || null,
+      // Nivel de venta (%) vs. descuento otorgado, para revisar comisión del vendedor
+      nivel_venta: Number(cotizadorss.getRange('L1').getValue()),
       rev: aumentoVersion
     };
 

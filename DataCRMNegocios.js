@@ -11,7 +11,7 @@ function crearNegocioDataCRM() {
     // Verificar si ya existe un negocio vinculado a esta cotización
     var negocioExistente = obtenerNegocioExistenteDataCRM_();
     if (negocioExistente.url) {
-      if (obtenerFilasCompartidasDataCRM_().length) {
+      if (hayVentaCompartidaDataCRM_()) {
         sincronizarNegociosCompartidosDataCRM_();
       }
       var opcion = ui.alert(
@@ -80,7 +80,7 @@ function crearNegocioDataCRM() {
       cotizadorss.getRange('Q2').setValue(negocioUrl);
     }
 
-    if (obtenerFilasCompartidasDataCRM_().length) {
+    if (hayVentaCompartidaDataCRM_()) {
       sincronizarNegociosCompartidosDataCRM_();
     }
 
@@ -152,7 +152,9 @@ function notificarRevisionEnOportunidad(pdfUrl) {
     if (pdfUrl) texto += '\nPDF: ' + pdfUrl;
 
     enviarComentarioDataCRM_({ related_to: negocio.id, commentcontent: texto, assigned_user_id: assignedUserId });
-    notificarComentariosNegociosCompartidosDataCRM_(texto);
+    if (hayVentaCompartidaDataCRM_()) {
+      notificarComentariosNegociosCompartidosDataCRM_(texto);
+    }
     console.log('Comentario de revisión agregado a oportunidad ' + negocio.id);
   } catch (err) {
     console.error('notificarRevisionEnOportunidad falló:', err);
@@ -245,6 +247,13 @@ function obtenerFilasCompartidasDataCRM_() {
     };
   }).filter(function (row) {
     return row.correo && row.porcentaje > 0;
+  });
+}
+
+// Solo se considera compartida si hay personas adicionales en B3:B4 (B2 siempre trae precargado al vendedor principal).
+function hayVentaCompartidaDataCRM_() {
+  return obtenerFilasCompartidasDataCRM_().some(function (row) {
+    return row.rowIndex >= 3;
   });
 }
 
@@ -363,9 +372,8 @@ function cancelarNegocioCompartidoPorFilaDataCRM_(rowIndex) {
 
 /**
  * Llamado automáticamente al liberar el pedido (boletín enviado).
- * Caso 1 – Q2 vacío: crea el negocio directamente en status "Closed Won".
- * Caso 2 – Q2 con URL: actualiza el negocio existente a "Closed Won".
- * En ambos casos agrega un comentario al negocio.
+ * Sin compartidos (VtaCompartida!B2:B4 vacío): Q2 es la fuente de verdad, se cierra en "Closed Won".
+ * Con compartidos: se descarta el negocio de Q2 y la fuente de verdad pasa a VtaCompartida!H2:H4.
  */
 function cerrarNegocioEnDataCRM_() {
   try {
@@ -376,13 +384,28 @@ function cerrarNegocioEnDataCRM_() {
     var equipo   = String(cotizadorss.getRange('A9').getDisplayValue()  || '').trim();
     var amount   = Number(cotizadorss.getRange('J23').getValue());
     var montoStr = cotizadorss.getRange('J23').getDisplayValue();
+    var texto = 'Pedido liberado — Boletín enviado' +
+      '\nFolio: '  + folio  +
+      '\nEquipo: ' + equipo +
+      '\nMonto: '  + montoStr;
+
+    if (hayVentaCompartidaDataCRM_()) {
+      // Venta compartida: Q2 deja de ser el negocio vigente, la fuente de verdad son los negocios en H2:H4
+      if (negocioExistente.id) {
+        cancelarNegocioDataCRM_(negocioExistente.id);
+        console.log('Negocio de Q2 descartado por venta compartida: ' + negocioExistente.id);
+      }
+      sincronizarNegociosCompartidosDataCRM_('Closed Won');
+      notificarComentariosNegociosCompartidosDataCRM_(texto);
+      return;
+    }
 
     if (negocioExistente.id) {
-      // Caso 2: negocio ya existe, solo actualizar el stage
+      // Q2 es la fuente de verdad: solo actualizar el stage
       actualizarNegocioDataCRM_(negocioExistente.id, { sales_stage: 'Closed Won' });
       console.log('Negocio ' + negocioExistente.id + ' actualizado a Closed Won');
     } else {
-      // Caso 1: no existe, crear en Closed Won
+      // No existe, crear en Closed Won
       var contactId = obtenerContactoIdDataCRM_();
       if (!contactId || !/^19x\d+$/.test(assignedUserId)) {
         console.log('cerrarNegocioEnDataCRM_: faltan contacto o usuario, se omite la creación');
@@ -411,15 +434,7 @@ function cerrarNegocioEnDataCRM_() {
 
     // Plus: comentario automático al cerrar
     if (negocioExistente.id && /^19x\d+$/.test(assignedUserId)) {
-      var texto = 'Pedido liberado — Boletín enviado' +
-        '\nFolio: '  + folio  +
-        '\nEquipo: ' + equipo +
-        '\nMonto: '  + montoStr;
       enviarComentarioDataCRM_({ related_to: negocioExistente.id, commentcontent: texto, assigned_user_id: assignedUserId });
-      if (obtenerFilasCompartidasDataCRM_().length) {
-        sincronizarNegociosCompartidosDataCRM_('Closed Won');
-        notificarComentariosNegociosCompartidosDataCRM_(texto);
-      }
     }
   } catch (err) {
     console.error('cerrarNegocioEnDataCRM_ falló:', err);
