@@ -2310,7 +2310,11 @@ function enviarBoletin(enviadoPreviamente) {
 
   banderas.getRange('B21').setValue(true);
 
-  generarBoletin(cotizadorss.getRange("A47").getValue(), mailReplyTo);
+  if (enviadoPreviamente) {
+    generarR1Boletin(cotizadorss.getRange("A47").getValue(), mailReplyTo);
+  } else {
+    generarBoletin(cotizadorss.getRange("A47").getValue(), mailReplyTo);
+  }
 
 }
 
