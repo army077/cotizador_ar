@@ -319,12 +319,13 @@ function obtenerCompartidosAPI(folio) {
   return JSON.parse(body);
 }
 
-function generarBoletin(folio, vendedorEmail) {
+function generarBoletin(folio, vendedorEmail, datosPedido) {
   const url = `https://desarrollotecnologicoar.com/api19/boletin-revisiones/${folio}`;
 
   const payload = {
     usuario_email: vendedorEmail,
     comentario: "Emisión inicial del boletín",
+    datos_pedido: datosPedido || capturarDatosPedido(),
   };
 
   const options = {
@@ -339,19 +340,20 @@ function generarBoletin(folio, vendedorEmail) {
   const body = res.getContentText();
 
   if (code < 200 || code >= 300) {
-    throw new Error('POST compartido falló: ' + body);
+    throw new Error('No se pudo registrar la emisión del boletín: ' + body);
   }
 
   return JSON.parse(body); // ← aquí puedes sacar id_sql si lo necesitas
 }
 
-function generarR1Boletin(folio, vendedorEmail) {
+function generarR1Boletin(folio, vendedorEmail, datosPedido, comentario, status) {
   const url = `https://desarrollotecnologicoar.com/api19/boletin-revisiones/${folio}/revisar`;
 
   const payload = {
-    "status": "Revisión",
-    "comentario": "Revisión del pedido",
-    "usuario_email": vendedorEmail
+    "status": status || "Revisión",
+    "comentario": comentario === undefined ? "Revisión del pedido" : comentario,
+    "usuario_email": vendedorEmail,
+    datos_pedido: datosPedido || capturarDatosPedido()
   };
 
   const options = {
@@ -366,7 +368,7 @@ function generarR1Boletin(folio, vendedorEmail) {
   const body = res.getContentText();
 
   if (code < 200 || code >= 300) {
-    throw new Error('POST compartido falló: ' + body);
+    throw new Error('No se pudo registrar la revisión del boletín: ' + body);
   }
 
   return JSON.parse(body); // ← aquí puedes sacar id_sql si lo necesitas
@@ -459,8 +461,6 @@ function guardarDeadlineEnAPI(folio) {
     Logger.log("Deadline: " + fechaStr + " | Forma pago: " + formaPago + " → folio " + folio);
   }
 }
-
-
 
 
 

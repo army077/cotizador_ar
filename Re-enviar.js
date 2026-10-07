@@ -34,7 +34,9 @@ function reEnviarBoletin() {
       switch (statusAnticipoDos) {
         case 'Arrendadora': return ui.alert('Error', 'El monto total de Pagos no supera la cantidad de anticipo mínimo y el pago es a través de una arrendadora, por favor solicite la autorización para liberar el pedido', ui.ButtonSet.OK);
           break;
-        case 'Liberar': enviarBoletinDos(enviadoPreviamente, respMotivo);
+        case 'Liberar':
+          var datosPedidoBoletin = capturarDatosPedido(pedidoss);
+          enviarBoletinDos(enviadoPreviamente, respMotivo);
           banderas.getRange('B21').setValue(true);
           cotizadorss.getRange('A45').setValue('BoletinEnviado');
 
@@ -42,21 +44,14 @@ function reEnviarBoletin() {
           try {
             var fol       = cotizadorss.getRange('A47').getValue();
             var userEmail = banderas.getRange('B6').getValue();
-            UrlFetchApp.fetch(
-              'https://desarrollotecnologicoar.com/api19/boletin-revisiones/' + fol + '/revisar',
-              {
-                method: 'POST',
-                contentType: 'application/json',
-                payload: JSON.stringify({
-                  status: 'Emitido',
-                  comentario: respMotivo,
-                  usuario_email: userEmail
-                }),
-                muteHttpExceptions: true
-              }
-            );
+            generarR1Boletin(fol, userEmail, datosPedidoBoletin, respMotivo, 'Emitido');
           } catch (e) {
             Logger.log('Error actualizando revisión en DB: ' + e);
+            ui.alert('Registro pendiente',
+              'El correo del boletín ya fue enviado, pero no se guardó la revisión y sus datos en la base de datos. ' +
+              'No vuelva a enviar el correo; reporte este error para recuperar el registro: ' + e.message,
+              ui.ButtonSet.OK);
+            return;
           }
 
           ui.alert('Envío exitoso', 'El boletín fue enviado exitosamente', ui.ButtonSet.OK);
@@ -449,4 +444,3 @@ function enviarBoletinDos(enviadoPreviamente, respMotivo) {
 
 
 }
-

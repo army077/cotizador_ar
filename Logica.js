@@ -2248,6 +2248,7 @@ function enviarBoletin(enviadoPreviamente) {
     replyTo: mailReplyTo,
   }
 
+  var datosPedidoBoletin = capturarDatosPedido(pedidoss);
   GmailApp.sendEmail(mailReplyTo, "BOLETIN NUEVA VENTA", '', options);
 
   cotizadorss.getRange('A45').setValue('BoletinEnviado');
@@ -2311,9 +2312,9 @@ function enviarBoletin(enviadoPreviamente) {
   banderas.getRange('B21').setValue(true);
 
   if (enviadoPreviamente) {
-    generarR1Boletin(cotizadorss.getRange("A47").getValue(), mailReplyTo);
+    generarR1Boletin(cotizadorss.getRange("A47").getValue(), mailReplyTo, datosPedidoBoletin);
   } else {
-    generarBoletin(cotizadorss.getRange("A47").getValue(), mailReplyTo);
+    generarBoletin(cotizadorss.getRange("A47").getValue(), mailReplyTo, datosPedidoBoletin);
   }
 
 }
@@ -2889,4 +2890,3 @@ function cambiarTE() {
     ui.alert("Error de Sistema", e.toString(), ui.ButtonSet.OK);
   }
 }
-
