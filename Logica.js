@@ -2312,9 +2312,62 @@ function enviarBoletin(enviadoPreviamente) {
   banderas.getRange('B21').setValue(true);
 
   if (enviadoPreviamente) {
-    generarR1Boletin(cotizadorss.getRange("A47").getValue(), mailReplyTo, datosPedidoBoletin);
+
+    generarR1Boletin(
+      cotizadorss.getRange("A47").getValue(),
+      mailReplyTo,
+      datosPedidoBoletin
+    );
+
   } else {
-    generarBoletin(cotizadorss.getRange("A47").getValue(), mailReplyTo, datosPedidoBoletin);
+
+    // 1. Generar boletín en API19
+    const boletin = generarBoletin(
+      cotizadorss.getRange("A47").getValue(),
+      mailReplyTo,
+      datosPedidoBoletin
+    );
+
+    // 2. Obtener ID SQL del boletín
+    const boletinId = boletin.id;
+
+    if (boletinId === undefined || boletinId === null) {
+      throw new Error(
+        "API19 creó el boletín, pero no devolvió su ID"
+      );
+    }
+
+    Logger.log("Boletín generado: " + JSON.stringify(boletin));
+    Logger.log("ID del boletín: " + boletinId);
+
+    // 3. Notificar a n8n
+    try {
+
+      const payload = {
+        boletin_id: boletinId,
+        numero_pedido: cotizadorss.getRange("A47").getValue(),
+        razon_social: pedidoss.getRange("B10").getValue(),
+        telefono: pedidoss.getRange("B14").getDisplayValue(),
+        equipo: cotizadorss.getRange("A9").getValue(),
+        vendedor: pedidoss.getRange("E4").getValue(),
+        carpeta_pedido: folderURL,
+        spreadsheet_id: activeSS.getId(),
+        spreadsheet_url: activeSS.getUrl()
+      };
+
+      Logger.log(
+        "Payload enviado a n8n: " + JSON.stringify(payload)
+      );
+
+      enviarWebhookN8N(payload);
+
+    } catch (error) {
+      console.error(
+        "No se pudo notificar a n8n:",
+        error
+      );
+    }
+
   }
 
 }

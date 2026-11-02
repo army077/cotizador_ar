@@ -91,6 +91,18 @@ test("celdas vacias siguen siendo texto y errores HTTP son explicitos", () => {
   assert.throws(() => f.context.generarR1Boletin(866, "vendedor@example.test"), /revisión del boletín/);
 });
 
+test("ASC bloqueado o no disponible no detiene Apps Script si el boletin fue confirmado", () => {
+  for (const estado of ["BLOQUEADO", "NO_ENCOLADO"]) {
+    const f = load();
+    f.context.UrlFetchApp.fetch = () => ({
+      getResponseCode: () => 200,
+      getContentText: () => JSON.stringify({ id: 340, asc: { estado } }),
+    });
+    assert.equal(f.context.generarBoletin(866, "vendedor@example.test").id, 340);
+    assert.equal(f.context.generarR1Boletin(866, "vendedor@example.test").id, 340);
+  }
+});
+
 test("la hoja Pedido es obligatoria", () => {
   const f = load();
   f.context.ss.getSheetByName = () => null;

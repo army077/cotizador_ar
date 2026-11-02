@@ -1,14 +1,5 @@
 // WEBHOOK N8N ASC & INSTALACIONES
-function enviarWebhookN8N(payload = {
-      numero_pedido: cotizadorss.getRange('A47').getValue(),
-      razon_social: pedidoss.getRange('B10').getValue(),
-      telefono: pedidoss.getRange('B14').getDisplayValue(),
-      equipo: cotizadorss.getRange('A9').getValue(),
-      vendedor: pedidoss.getRange('E4').getValue(),
-      carpeta_pedido: "145NyQtOZMRsQi7LesJGYpTZHf-T2KwSj",
-      spreadsheet_id: "1-xliQwWfhDhFK4A-ZlXLEFSWtLF1JKfFIh3UD0UtweM",
-      spreadsheet_url: "https://docs.google.com/spreadsheets/d/1-xliQwWfhDhFK4A-ZlXLEFSWtLF1JKfFIh3UD0UtweM/edit"
-  }) {
+function enviarWebhookN8N(payload) {
 
   const url = 'https://developerar.app.n8n.cloud/webhook/29404587-1060-4856-8fb3-c5cc3719828f';
   Logger.log(payload);
