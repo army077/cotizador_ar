@@ -6,10 +6,21 @@
  */
 function crearNegocioDataCRM() {
   var ui = SpreadsheetApp.getUi();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    ui.alert(
+      'Negocio en proceso',
+      'Ya hay otra operación de negocio en curso para esta cotización. Espera a que termine e intenta de nuevo.',
+      ui.ButtonSet.OK
+    );
+    return;
+  }
 
   try {
+    var assignedUserId = String(banderas.getRange('Y2').getValue() || '').trim();
+
     // Verificar si ya existe un negocio vinculado a esta cotización
-    var negocioExistente = obtenerNegocioExistenteDataCRM_();
+    var negocioExistente = obtenerNegocioExistenteDataCRM_(assignedUserId);
     if (negocioExistente.url) {
       if (hayVentaCompartidaDataCRM_()) {
         sincronizarNegociosCompartidosDataCRM_();
@@ -26,7 +37,6 @@ function crearNegocioDataCRM() {
       return;
     }
 
-    var assignedUserId = String(banderas.getRange('Y2').getValue() || '').trim();
     var contactId = obtenerContactoIdDataCRM_();
     var folio = String(cotizadorss.getRange('A47').getDisplayValue() || '').trim();
     var cliente = String(cotizadorss.getRange('D4').getDisplayValue() || '').trim();
@@ -90,15 +100,73 @@ function crearNegocioDataCRM() {
   } catch (err) {
     console.error('Error al crear negocio en Data CRM:', err);
     ui.alert('No se pudo crear el negocio', err.message || String(err), ui.ButtonSet.OK);
+  } finally {
+    lock.releaseLock();
   }
 }
 
 // Lee Cotizador!Q2 para saber si ya hay un negocio vinculado a esta cotización.
-function obtenerNegocioExistenteDataCRM_() {
+// Si Q2 está vacía (desactualizada, hoja duplicada, fallo previo al guardarla, etc.),
+// consulta Data CRM por cf_1241 (URL de la hoja) + vendedor asignado antes de concluir
+// que no existe, para no crear negocios duplicados. assignedUserId es obligatorio para
+// poder hacer esa consulta de respaldo; sin él, solo se confía en Q2.
+function obtenerNegocioExistenteDataCRM_(assignedUserId) {
   var text = String(cotizadorss.getRange('Q2').getValue() || '').trim();
   var recordMatch = text.match(/[?&]record=(\d+)/i);
-  if (!recordMatch) return { url: '', id: '' };
-  return { url: text, id: '13x' + recordMatch[1] };
+  if (recordMatch) return { url: text, id: '13x' + recordMatch[1] };
+
+  if (!/^19x\d+$/.test(String(assignedUserId || ''))) return { url: '', id: '' };
+
+  var cotizacionUrl = cotizadorss.getParent().getUrl();
+  var encontrados = buscarNegocioEnDataCRMPorCotizacion_(cotizacionUrl, assignedUserId);
+  if (!encontrados.length) return { url: '', id: '' };
+
+  if (encontrados.length > 1) {
+    // Mismo vendedor y misma cotización con más de un negocio: duplicidad real.
+    // Se usa el más reciente (mayor ID) y se deja registro para revisión manual.
+    console.error(
+      'obtenerNegocioExistenteDataCRM_: se encontraron ' + encontrados.length +
+      ' negocios duplicados para la cotización ' + cotizacionUrl + ' y vendedor ' + assignedUserId +
+      ': ' + encontrados.map(function (n) { return n.id; }).join(', ')
+    );
+  }
+
+  var elegido = encontrados.reduce(function (mejor, actual) {
+    var idActual = Number(String(actual.id).split('x')[1]);
+    var idMejor = Number(String(mejor.id).split('x')[1]);
+    return idActual > idMejor ? actual : mejor;
+  });
+
+  var recordId = String(elegido.id).split('x')[1];
+  var negocioUrl = 'https://server8.datacrm.la/datacrm/asiarobotica/index.php?module=Potentials&view=Detail&record=' + recordId;
+
+  // Auto-reparar Q2 para que las próximas verificaciones no dependan de la API.
+  cotizadorss.getRange('Q2').setValue(negocioUrl);
+
+  return { url: negocioUrl, id: String(elegido.id) };
+}
+
+// Busca en Data CRM negocios vinculados a esta cotización (por cf_1241 = URL de la hoja)
+// y al vendedor asignado. Si la llamada falla (red, formato, HTTP), lanza una excepción:
+// quien la invoque debe abortar en vez de asumir "no existe" y arriesgarse a duplicar.
+function buscarNegocioEnDataCRMPorCotizacion_(cotizacionUrl, assignedUserId) {
+  var url = 'https://desarrollotecnologicoar.com/api25/negocios/buscar' +
+    '?cf_1241=' + encodeURIComponent(cotizacionUrl) +
+    '&assigned_user_id=' + encodeURIComponent(assignedUserId);
+  var response = UrlFetchApp.fetch(url, { method: 'get', muteHttpExceptions: true });
+  var status = response.getResponseCode();
+  var body = response.getContentText();
+  var result;
+  try {
+    result = JSON.parse(body);
+  } catch (_err) {
+    throw new Error('La API de negocios respondió con un formato inválido al buscar (HTTP ' + status + ').');
+  }
+  if (status < 200 || status >= 300 || !result.success) {
+    var apiError = result.error && (result.error.message || result.error);
+    throw new Error(apiError || ('Error al buscar negocio en Data CRM (HTTP ' + status + ').'));
+  }
+  return Array.isArray(result.data) ? result.data : [];
 }
 
 // Agrega un comentario de seguimiento (revisión) al negocio existente; pdfUrl es opcional.
@@ -133,10 +201,10 @@ function agregarComentarioSeguimiento_(negocioId, pdfUrl) {
 // Llamado automáticamente al generar un PDF; comenta en la oportunidad si existe una en Q2.
 function notificarRevisionEnOportunidad(pdfUrl) {
   try {
-    var negocio = obtenerNegocioExistenteDataCRM_();
+    var assignedUserId = String(banderas.getRange('Y2').getValue() || '').trim();
+    var negocio = obtenerNegocioExistenteDataCRM_(assignedUserId);
     if (!negocio.id) return;
 
-    var assignedUserId = String(banderas.getRange('Y2').getValue() || '').trim();
     var folio    = String(cotizadorss.getRange('A47').getDisplayValue() || '').trim();
     var revision = String(cotizadorss.getRange('A49').getDisplayValue() || '').trim();
     var equipo   = String(cotizadorss.getRange('A9').getDisplayValue()  || '').trim();
@@ -324,7 +392,7 @@ function sincronizarNegociosCompartidosDataCRM_(salesStage) {
     return String(usuario.id);
   }));
 
-  var negocioPrincipal = obtenerNegocioExistenteDataCRM_();
+  var negocioPrincipal = obtenerNegocioExistenteDataCRM_(principalId);
   var montoPrincipal = baseAmount * (1 - sumaCompartida);
   if (negocioPrincipal.id && montoPrincipal > 0) {
     actualizarNegocioDataCRM_(negocioPrincipal.id, {
@@ -376,9 +444,15 @@ function cancelarNegocioCompartidoPorFilaDataCRM_(rowIndex) {
  * Con compartidos: se descarta el negocio de Q2 y la fuente de verdad pasa a VtaCompartida!H2:H4.
  */
 function cerrarNegocioEnDataCRM_() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    console.error('cerrarNegocioEnDataCRM_: no se pudo obtener el lock (otra operación en curso), se omite para evitar duplicar.');
+    return;
+  }
+
   try {
-    var negocioExistente = obtenerNegocioExistenteDataCRM_();
     var assignedUserId = String(banderas.getRange('Y2').getValue() || '').trim();
+    var negocioExistente = obtenerNegocioExistenteDataCRM_(assignedUserId);
     var folio    = String(cotizadorss.getRange('A47').getDisplayValue() || '').trim();
     var cliente  = String(cotizadorss.getRange('D4').getDisplayValue()  || '').trim();
     var equipo   = String(cotizadorss.getRange('A9').getDisplayValue()  || '').trim();
@@ -438,6 +512,8 @@ function cerrarNegocioEnDataCRM_() {
     }
   } catch (err) {
     console.error('cerrarNegocioEnDataCRM_ falló:', err);
+  } finally {
+    lock.releaseLock();
   }
 }
 
