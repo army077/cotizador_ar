@@ -11,6 +11,7 @@ function onOpen() {
     .addItem('Enviar PDF de Cotización', 'QuotePDF2email')
     .addItem('Crear oportunidad en Data CRM', 'crearNegocioDataCRM')
     .addItem('Modificar esquema de pagos', 'showCambioEsquema')
+    .addItem('Descuento Buen Fin', 'mostrarDescuentoPromo')
     .addSubMenu(ui.createMenu('Parametros')
       .addItem("Modificar tiempo Entrega", 'cambiarTE')
       .addItem('Congelar TC', 'CongelaTC')
@@ -376,17 +377,9 @@ function onEdit(e) {
   //FUNCIONES DE HOJA COTIZADOR
   if (activeName == 'Cotizador') {
 
-    if (cellA1Not == "B9" || cellA1Not == "C9" && cotizadorss.getRange('M4').getValue()) {
-      var hojaPerfilDesc = ss.getSheetByName("Perfil de Descuento");
-      var c1 = banderas.getRange('C7').getValue();
-      var c2 = banderas.getRange('C8').getValue();
-      var prom = (c1 + c2) / 2;
-      var desUSD = hojaPerfilDesc.getRange('C4').getValue();
-      var desMXN = hojaPerfilDesc.getRange('E4').getValue();
-      desUSD = desUSD * prom;
-      desMXN = desMXN * prom;
-      cotizadorss.getRange('I11').setValue(desUSD);
-      cotizadorss.getRange('J11').setValue(desMXN);
+    if ((cellA1Not == "B9" || cellA1Not == "C9") && cotizadorss.getRange('M4').getValue()) {
+      SpreadsheetApp.flush();
+      limitarDescuentoPromo();
     }
 
     if (cotizadorss.getRange('L40').getValue() == "Esquema de Pagos Modificado") {
@@ -725,6 +718,12 @@ Anticipo de equipo`);
       cotizadorss.getRange("F11").clearContent();
     }
 
+    // PROMO ACTIVA: el descuento capturado en equipo no puede exceder el tope de la promoción
+    if ((cellA1Not == "F11" || cellA1Not == "I11" || cellA1Not == "J11") && cotizadorss.getRange('M4').getValue()) {
+      SpreadsheetApp.flush();
+      limitarDescuentoPromo();
+    }
+
     // CALCULAR DESCUENTOS A PARTIR DE % EN ACCESORIOS
     if (cellA1Not == 'F21' || ((cellChRow > 13 && cellChRow < 19) && cellChCol == 1) && cotizadorss.getRange("F21").getValue() > 0) {
       cotizadorss.showRows(21);  //Se muestra la fila 21
@@ -951,16 +950,9 @@ Anticipo de equipo`);
     //PROMOCION ACTIVA ---------------------------------------------------------
     if (cellA1Not == "M4") {
       if (cotizadorss.getRange('M4').getValue()) {
-        var aplica = aplicaPromoEquipo(cotizadorss.getRange('A9').getValue());
         var equipo = cotizadorss.getRange('A9').getValue();
-        // if (equipo == 'ShopProATC') {
-        //   ui.alert("Promoción no válida para este equipo");
-        //   cotizadorss.getRange('M4').setValue(false);
-        //   cotizadorss.getRange('J11').setFormula('=-((J9+J14)-299500)');
-        //   cotizadorss.getRange('E11').setValue('¡Descuento lanzamiento pre-venta!').setFontColor("red").setFontSize(12);
-        //   return;
-        // }
-        if (aplica) {
+        // La promo se activa para cualquier máquina; si no tiene tope, el descuento queda en cero (ver descuentoPromoEquipo)
+        {
           var destino = cotizadorss.getRange('A28').getValue();
           if (destino == "") {
             ui.alert("Favor de ingresar destino para activar la promoción");
@@ -971,7 +963,8 @@ Anticipo de equipo`);
           }
           var hojaPerfilDesc = ss.getSheetByName("Perfil de Descuento");
           var lc = hojaPerfilDesc.getLastColumn();
-          var activo = hojaPerfilDesc.getRange(2, lc).getValue();
+          var cfgPromo = getPromoConfig();
+          var activo = cfgPromo['¿ACTIVA?'] !== undefined ? cfgPromo['¿ACTIVA?'] : hojaPerfilDesc.getRange(2, lc).getValue();
           if (!activo) {
             ui.alert('No hay Promoción vigente por el momento');
             cotizadorss.getRange('M4').setValue(false);
@@ -1031,15 +1024,12 @@ Anticipo de equipo`);
             if (aplicaDescEq) {
               var tipoDesc = hojaPerfilDesc.getRange('L2').getValue();
               if (tipoDesc == 'monto') {
-                descuentoEquipo();
+                descuentoPromoEquipo();
               }
-              if (cotizadorss.getRange('A9').getValue() == 'Maker DiY') {
-                var descuentoTexto = "=" + hojaPerfilDesc.getRange('N2').getValue();
-              } else {
-                var descuentoTexto = "=" + hojaPerfilDesc.getRange('N2').getValue();
-              }
+              var descuentoTexto = "=" + hojaPerfilDesc.getRange('N2').getValue();
               cotizadorss.getRange('E11').setFormula(descuentoTexto).setFontColor("red").setFontSize(12);
-              cotizadorss.getRange("A10").setValue(`=IMAGE("https://firebasestorage.googleapis.com/v0/b/asia-robotica.appspot.com/o/Logos%2Ftecnomueblevertical.png?alt=media&token=9a6dc941-9cc1-4804-89a8-b451ce741f70", 4, 190, 190)`); //http:imagen - aqui dentro del setValue se pone el URL de la imagen que va en la promoción
+              var bannerUrl = cfgPromo['BANNER URL'] || PROMO_BANNER_DEFAULT;
+              cotizadorss.getRange("A10").setValue('=IMAGE("' + bannerUrl + '", 4, 190, 190)');
 
               //Se acomoda el ancho 137 minimo
               cotizadorss.autoResizeRows(10, 1);
@@ -1112,9 +1102,6 @@ Anticipo de equipo`);
             SpreadsheetApp.flush();
 
           }
-        } else {
-          ui.alert('No hay Promoción vigente para esta maquina');
-          cotizadorss.getRange('M4').setValue(false);
         }
       } else {
         // Resetearlo
@@ -1124,6 +1111,7 @@ Anticipo de equipo`);
 
         cotizadorss.getRange('D20:H20').setValue([['', 1, '', '', '']]);
         cotizadorss.hideRows(20);
+        descuentoEquipo(); // quita el descuento capturado bajo la promo
         var tipoCambioTexto = "=\"T.C.=$\"&TEXT(ROUND(TipoCamb,2),\"0.00\")&CHAR(10)&TEXT(TODAY(),\"dd-mmm-yy\")";
         var textoN4 = "=\"TC MXN/USD - \"&TEXT(TODAY(),\"dd/mmm\")";
         var formO4 = "=IF(Banderas!B19 = TRUE,VLOOKUP(TODAY(),'TC USD/MXN'!A:B,2,0),\"ACTIVA TC\")";

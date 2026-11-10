@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 18px; color: #222; }
+    h2 { margin: 0 0 4px; color: #d4111e; font-size: 20px; }
+    .sub { color: #666; font-size: 13px; margin-bottom: 14px; }
+    .info { background: #f6f6f6; border-left: 4px solid #d4111e; padding: 10px 12px; font-size: 14px; margin-bottom: 14px; line-height: 1.6; }
+    .info b { font-size: 16px; }
+    label.chk { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; margin-bottom: 14px; }
+    .monto { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .monto input[type=number] { width: 140px; font-size: 16px; padding: 6px; border: 1px solid #bbb; border-radius: 4px; }
+    input[type=range] { width: 100%; accent-color: #d4111e; }
+    .lim { display: flex; justify-content: space-between; font-size: 12px; color: #777; }
+    .warn { display: none; background: #fff4e5; border-left: 4px solid #f59e0b; padding: 8px 10px; font-size: 13px; margin-top: 12px; }
+    .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+    button { padding: 8px 18px; font-size: 14px; border-radius: 4px; border: 1px solid #bbb; background: #fff; cursor: pointer; }
+    button.ok { background: #d4111e; border-color: #d4111e; color: #fff; }
+    button:disabled { opacity: .6; cursor: default; }
+    .err { color: #d4111e; font-size: 12px; min-height: 16px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h2>Promoción Buen Fin</h2>
+  <div class="sub">Define el descuento en equipo</div>
+  <div class="info">
+    Descuento recomendado: <b id="recTxt">...</b><br>
+    Rango permitido: <span id="rangoTxt"></span>
+  </div>
+
+  <label class="chk"><input type="checkbox" id="usarRec" checked> Aplicar descuento recomendado</label>
+
+  <div class="monto">
+    <span>$</span><input type="number" id="monto" step="1" disabled>
+    <span id="mon"></span>
+  </div>
+  <input type="range" id="slider" step="1" value="0" disabled>
+  <div class="lim"><span id="minTxt"></span><span id="maxTxt"></span></div>
+
+  <div class="warn" id="warn">
+    Un descuento mayor al recomendado afecta tu nivel de venta.
+  </div>
+  <div class="err" id="err"></div>
+
+  <div class="btns">
+    <button id="cancelar">Cancelar</button>
+    <button class="ok" id="aceptar" disabled>Aceptar</button>
+  </div>
+
+  <script>
+    var info = null;
+    var usarRec = document.getElementById('usarRec');
+    var monto = document.getElementById('monto');
+    var slider = document.getElementById('slider');
+    var warn = document.getElementById('warn');
+    var err = document.getElementById('err');
+    var aceptar = document.getElementById('aceptar');
+    var fmt = function (n) { return '$' + Math.round(n).toLocaleString('en-US'); };
+
+    function setValor(v) {
+      v = Math.max(info.min, Math.min(info.tope, Number(v) || 0));
+      monto.value = Math.round(v);
+      slider.value = v;
+      warn.style.display = v > info.rec ? 'block' : 'none';
+    }
+
+    function actualizarEstado() {
+      monto.disabled = usarRec.checked;
+      slider.disabled = usarRec.checked;
+      if (usarRec.checked) setValor(info.rec);
+    }
+
+    google.script.run.withSuccessHandler(function (i) {
+      info = i;
+      document.getElementById('recTxt').textContent = fmt(i.rec) + ' ' + i.etiqueta;
+      document.getElementById('rangoTxt').textContent = fmt(i.min) + ' a ' + fmt(i.tope) + ' ' + i.etiqueta;
+      document.getElementById('minTxt').textContent = fmt(i.min);
+      document.getElementById('maxTxt').textContent = fmt(i.tope);
+      document.getElementById('mon').textContent = i.etiqueta;
+      slider.min = i.min;
+      slider.max = i.tope;
+      aceptar.disabled = false;
+      actualizarEstado();
+    }).getPromoDescInfo();
+
+    usarRec.addEventListener('change', actualizarEstado);
+    slider.addEventListener('input', function () { setValor(slider.value); });
+    monto.addEventListener('input', function () {
+      var n = Number(monto.value);
+      err.textContent = (n > info.tope || n < info.min) ? 'Se ajustará al rango permitido' : '';
+      warn.style.display = n > info.rec ? 'block' : 'none';
+    });
+    monto.addEventListener('change', function () { setValor(monto.value); err.textContent = ''; });
+
+    document.getElementById('cancelar').addEventListener('click', function () { google.script.host.close(); });
+    aceptar.addEventListener('click', function () {
+      aceptar.disabled = true;
+      google.script.run
+        .withSuccessHandler(function () { google.script.host.close(); })
+        .withFailureHandler(function (e) { err.textContent = e.message; aceptar.disabled = false; })
+        .aplicarDescuentoPromo(Number(monto.value));
+    });
+  </script>
+</body>
+</html>
